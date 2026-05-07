@@ -34,12 +34,12 @@ class KoraConnector:
 
     def pull_sample(self, table_name: str, n_rows: int = 100) -> pd.DataFrame:
         """Fetches a statistically significant sample for profiling."""
-        # 🛡️ Safe query: validate table name against inspector to prevent SQL injection
         valid_tables = self.inspector.get_table_names()
         if table_name not in valid_tables:
             raise ValueError(f"Table '{table_name}' not found. Available: {valid_tables}")
-        n_rows = max(1, min(int(n_rows), 100000))  # Sanitize limit
-        query = text(f'SELECT * FROM "{table_name}" LIMIT :limit')
+        n_rows = max(1, min(int(n_rows), 100000))
+        quoted_table = quoted_name(table_name, quote=True)
+        query = text(f'SELECT * FROM {quoted_table} LIMIT :limit')
         with self.engine.connect() as conn:
             return pd.read_sql_query(query, conn, params={"limit": n_rows})
 

@@ -92,12 +92,17 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-@app.on_event("startup")
-async def startup_event():
-    """Auto-start Ollama when the API boots (runs in a thread to avoid blocking the event loop)."""
+from contextlib import asynccontextmanager
+
+@asynccontextmanager
+async def _lifespan(app):
+    """Auto-start Ollama when the API boots."""
     import asyncio
     loop = asyncio.get_event_loop()
     await loop.run_in_executor(None, _ensure_ollama_running)
+    yield
+
+app.router.lifespan_context = _lifespan
 
 # ── Global State ────────────────────────────────────────────────────
 # In a real enterprise setup, this would be Redis/Celery.
@@ -272,7 +277,7 @@ def run_kora_pipeline_background(task_id: str, profile_data: dict, req: Generate
 
 # ── API Endpoints ────────────────────────────────────────────────────
 @app.get("/api/v1/health")
-async def health_check():
+async def health_check_v1():
     return {"status": "ok", "engine": kora_config.INFERENCE_ENGINE}
 
 @app.get("/api/v1/system/hardware")

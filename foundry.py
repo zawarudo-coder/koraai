@@ -497,6 +497,7 @@ Rules:
                     with concurrent.futures.ThreadPoolExecutor(max_workers=batch_size) as executor:
                         decoded_batch = list(executor.map(lambda _: fetch_ollama(), range(batch_size)))
                 else:
+                    import torch
                     encoded = self.tokenizer([prompt] * batch_size, return_tensors="pt", padding=True).to("cuda")
                     with torch.inference_mode():
                         outputs = self.model.generate(
@@ -504,7 +505,7 @@ Rules:
                             max_new_tokens=1024,
                             temperature=current_temp,
                             top_p=0.95,
-                            repetition_penalty=1.0, # Must be 1.0 to avoid mangling JSON keys
+                            repetition_penalty=1.0,
                             do_sample=True,
                             use_cache=True,
                             pad_token_id=self.tokenizer.eos_token_id
@@ -571,10 +572,9 @@ Rules:
                         break
         pbar.close()
 
-        # 🛡️ VRAM Cleanup: Clear GPU cache after each table generation to prevent fragmentation
         if self.engine == "unsloth":
-            import torch
-            torch.cuda.empty_cache()
+            import torch as _torch
+            _torch.cuda.empty_cache()
 
         return generated_data
 
@@ -624,9 +624,9 @@ Rules:
                 with urllib.request.urlopen(req) as resp:
                     decoded = _json.loads(resp.read().decode())["response"]
             else:
-                import torch
+                import torch as _torch
                 encoded = self.tokenizer(prompt, return_tensors="pt").to("cuda")
-                with torch.inference_mode():
+                with _torch.inference_mode():
                     outputs = self.model.generate(
                         **encoded, max_new_tokens=1024,
                         temperature=0.7, top_p=0.95,
@@ -833,15 +833,16 @@ Rules:
                         print(f"[Ollama Error] {e}")
                         decoded = "{}"
                 else:
+                    import torch
                     encoded = self.tokenizer(prompt, return_tensors="pt").to("cuda")
                     with torch.inference_mode():
                         outputs = self.model.generate(
-                            **encoded, 
+                            **encoded,
                             max_new_tokens=1024,
-                            temperature=current_temp, 
+                            temperature=current_temp,
                             top_p=0.95,
                             repetition_penalty=1.0,
-                            do_sample=True, 
+                            do_sample=True,
                             use_cache=True,
                             pad_token_id=self.tokenizer.eos_token_id
                         )
