@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.env
+
+# Models & Adapters (too large for git)
+*.gguf
+adapter_cache_*/
+training_outputs/
+unsloth_compiled_cache/
+model_cache/
+lora_cache/
+fraud_specialist_lora/
+fraud_model_gguf/
+fraud_model_outputs/
+
+# Node
+kora-ui/node_modules/
+kora-ui/dist/
+
+# Data & Exports
+kora_exports/
+kora_relational_output*/
+uploads/
+*.jsonl
+data_profile.json
+stress_profile.json
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db

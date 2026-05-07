@@ -1,0 +1,108 @@
+# ============================================================
+# KoraAI Docker Compose — GPU-First
+# Usage:
+#   GPU  : docker compose up -d
+#   CPU  : docker compose --profile cpu up -d
+# ============================================================
+version: '3.8'
+
+services:
+
+  # ── KoraAI GPU (default) ────────────────────────────────────
+  koraai:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: koraai:latest-gpu
+    container_name: kora_engine
+    restart: unless-stopped
+    ports:
+      - "${KORA_PORT:-8000}:8000"
+
+    # GPU access — 'all' for DGX multi-GPU, '1' for single
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+    volumes:
+      # Persistent HuggingFace model cache (survives container restarts)
+      - model_cache:/app/model_cache
+      # Persistent LoRA adapters (per-dataset fine-tuned models)
+      - lora_cache:/app/lora_cache
+      # Generated data outputs
+      - kora_exports:/app/kora_exports
+      - kora_relational:/app/kora_relational_output
+      - kora_reports:/app/reports
+      - kora_uploads:/app/uploads
+
+    environment:
+      # NVIDIA GPU pass-through for WSL2
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+      # Engine: 'auto' detects GPU at startup (recommended)
+      # Force GPU:  KORA_INFERENCE_ENGINE=unsloth
+      # Force CPU:  KORA_INFERENCE_ENGINE=ollama
+      - KORA_INFERENCE_ENGINE=${KORA_INFERENCE_ENGINE:-auto}
+      - KORA_PORT=8000
+      - KORA_HOST=0.0.0.0
+      - KORA_LOG_LEVEL=${KORA_LOG_LEVEL:-INFO}
+      # HuggingFace token (optional — needed for gated models like Llama-405B)
+      - HF_TOKEN=${HF_TOKEN:-}
+      # HuggingFace model cache dir
+      - HF_HOME=/app/model_cache
+      # LoRA adapter cache dir
+      - KORA_LORA_CACHE=/app/lora_cache
+      # Minimum rows in sample to trigger LoRA fine-tune
+      - KORA_LORA_MIN_ROWS=${KORA_LORA_MIN_ROWS:-50}
+      # Ollama fallback config
+      - KORA_OLLAMA_MODEL=${KORA_OLLAMA_MODEL:-llama3.2}
+      - KORA_OLLAMA_TIMEOUT=${KORA_OLLAMA_TIMEOUT:-180}
+      # Wide dataset column batching
+      - KORA_COLUMN_BATCH_SIZE=${KORA_COLUMN_BATCH_SIZE:-80}
+
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+
+  # ── KoraAI CPU-only (no GPU required) ──────────────────────
+  koraai-cpu:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: koraai:latest-gpu
+    container_name: kora_engine_cpu
+    profiles: [cpu]
+    restart: unless-stopped
+    ports:
+      - "${KORA_PORT:-8000}:8000"
+    volumes:
+      - kora_exports:/app/kora_exports
+      - kora_relational:/app/kora_relational_output
+      - kora_reports:/app/reports
+      - kora_uploads:/app/uploads
+    environment:
+      - KORA_INFERENCE_ENGINE=ollama
+      - KORA_OLLAMA_MODEL=${KORA_OLLAMA_MODEL:-llama3.2}
+      - KORA_LOG_LEVEL=${KORA_LOG_LEVEL:-INFO}
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
+
+# ── Named volumes ───────────────────────────────────────────
+volumes:
+  model_cache:     # HuggingFace models (~4-80GB depending on tier)
+  lora_cache:      # Fine-tuned LoRA adapters (per dataset)
+  kora_exports:
+  kora_relational:
+  kora_reports:
+  kora_uploads:
